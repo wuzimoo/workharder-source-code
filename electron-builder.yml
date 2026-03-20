@@ -1,0 +1,19 @@
+appId: ai.workharder.localtracker
+productName: WorkHarder Local Tracker
+directories:
+  output: release
+files:
+  - out/**
+  - package.json
+  - '!**/*.map'
+asar: true
+npmRebuild: false
+mac:
+  target:
+    - target: zip
+      arch:
+        - arm64
+  category: public.app-category.productivity
+  hardenedRuntime: false
+  gatekeeperAssess: false
+  artifactName: '${productName}-${version}-${arch}.${ext}'
