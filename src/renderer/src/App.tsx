@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { DailyReport, DashboardState, PomodoroMode, PomodoroState } from '../../shared/types';
+import type {
+  DailyReflection,
+  DailyReport,
+  DashboardState,
+  PomodoroMode,
+  PomodoroState,
+  ReflectionChecklistItem
+} from '../../shared/types';
 
 const EMPTY_POMODORO: PomodoroState = {
   mode: 'work',
@@ -18,6 +25,12 @@ const EMPTY_REPORT: DailyReport = {
   topApplications: [],
   topDomains: [],
   activityBlocks: []
+};
+
+const EMPTY_REFLECTION: DailyReflection = {
+  date: '',
+  questions: [],
+  checklist: []
 };
 
 function getTodayLocalDate(): string {
@@ -62,9 +75,11 @@ function modeLabel(mode: PomodoroMode): string {
 export function App(): JSX.Element {
   const [dashboard, setDashboard] = useState<DashboardState | null>(null);
   const [report, setReport] = useState<DailyReport>(EMPTY_REPORT);
+  const [reflection, setReflection] = useState<DailyReflection>(EMPTY_REFLECTION);
   const [pomodoro, setPomodoro] = useState<PomodoroState>(EMPTY_POMODORO);
   const [selectedDate, setSelectedDate] = useState<string>(getTodayLocalDate());
   const [error, setError] = useState<string>('');
+  const [reflectionSavedAt, setReflectionSavedAt] = useState<number | null>(null);
 
   const refreshDashboard = useCallback(async () => {
     try {
@@ -94,10 +109,20 @@ export function App(): JSX.Element {
     }
   }, [selectedDate]);
 
+  const refreshReflection = useCallback(async () => {
+    try {
+      const value = await window.trackerApi.getDailyReflection(selectedDate);
+      setReflection(value);
+    } catch {
+      // Keep previous reflection state on transient IPC errors.
+    }
+  }, [selectedDate]);
+
   useEffect(() => {
     void refreshDashboard();
     void refreshPomodoro();
     void refreshReport();
+    void refreshReflection();
 
     const quickInterval = window.setInterval(() => {
       void refreshDashboard();
@@ -112,11 +137,13 @@ export function App(): JSX.Element {
       window.clearInterval(quickInterval);
       window.clearInterval(reportInterval);
     };
-  }, [refreshDashboard, refreshPomodoro, refreshReport]);
+  }, [refreshDashboard, refreshPomodoro, refreshReflection, refreshReport]);
 
   useEffect(() => {
     void refreshReport();
-  }, [selectedDate, refreshReport]);
+    void refreshReflection();
+    setReflectionSavedAt(null);
+  }, [selectedDate, refreshReflection, refreshReport]);
 
   const currentWindowText = useMemo(() => {
     if (!dashboard?.lastActivity) {
@@ -175,6 +202,55 @@ export function App(): JSX.Element {
     const state = await window.trackerApi.pomodoroReset();
     setPomodoro(state);
   }, []);
+
+  const updateQuestionAnswer = useCallback((questionId: string, answer: string) => {
+    setReflection((current) => ({
+      ...current,
+      questions: current.questions.map((question) =>
+        question.id === questionId ? { ...question, answer } : question
+      )
+    }));
+  }, []);
+
+  const addChecklistItem = useCallback(() => {
+    const newItem: ReflectionChecklistItem = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      text: '',
+      checked: false
+    };
+
+    setReflection((current) => ({
+      ...current,
+      checklist: [...current.checklist, newItem]
+    }));
+  }, []);
+
+  const updateChecklistItem = useCallback((itemId: string, patch: Partial<ReflectionChecklistItem>) => {
+    setReflection((current) => ({
+      ...current,
+      checklist: current.checklist.map((item) => (item.id === itemId ? { ...item, ...patch } : item))
+    }));
+  }, []);
+
+  const removeChecklistItem = useCallback((itemId: string) => {
+    setReflection((current) => ({
+      ...current,
+      checklist: current.checklist.filter((item) => item.id !== itemId)
+    }));
+  }, []);
+
+  const saveReflection = useCallback(async () => {
+    try {
+      const saved = await window.trackerApi.saveDailyReflection({
+        ...reflection,
+        date: selectedDate
+      });
+      setReflection(saved);
+      setReflectionSavedAt(Date.now());
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : String(saveError));
+    }
+  }, [reflection, selectedDate]);
 
   const permissionWarnings: string[] = [];
   if (dashboard && dashboard.permissions.screenRecording !== 'granted') {
@@ -348,6 +424,79 @@ export function App(): JSX.Element {
         <p className="small-note">
           Browser URL/domain detection is best-effort on macOS and may be partial without permissions.
         </p>
+      </section>
+
+      <section className="panel">
+        <h2>4. Reflection Notes</h2>
+        <p className="small-note">Basic end-of-day prompts to rethink and reflect your productivity.</p>
+
+        <div className="reflection-questions">
+          {reflection.questions.map((question) => (
+            <label key={question.id} className="reflection-question">
+              <span>{question.prompt}</span>
+              <textarea
+                value={question.answer}
+                onChange={(event) => updateQuestionAnswer(question.id, event.target.value)}
+                rows={3}
+              />
+            </label>
+          ))}
+        </div>
+
+        <div className="button-row">
+          <button onClick={saveReflection}>Save Reflection</button>
+          <button onClick={addChecklistItem} className="secondary">
+            Add Checklist Point
+          </button>
+        </div>
+        {reflectionSavedAt && (
+          <p className="small-note">Saved at {new Date(reflectionSavedAt).toLocaleTimeString()}.</p>
+        )}
+
+        <h3>Checklist Table</h3>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Done</th>
+                <th>Point</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {reflection.checklist.map((item) => (
+                <tr key={item.id}>
+                  <td>
+                    <input
+                      type="checkbox"
+                      checked={item.checked}
+                      onChange={(event) => updateChecklistItem(item.id, { checked: event.target.checked })}
+                    />
+                  </td>
+                  <td>
+                    <input
+                      className="full-width-input"
+                      type="text"
+                      value={item.text}
+                      placeholder="Write your checklist point..."
+                      onChange={(event) => updateChecklistItem(item.id, { text: event.target.value })}
+                    />
+                  </td>
+                  <td>
+                    <button className="danger" onClick={() => removeChecklistItem(item.id)}>
+                      Delete
+                    </button>
+                  </td>
+                </tr>
+              ))}
+              {reflection.checklist.length === 0 && (
+                <tr>
+                  <td colSpan={3}>No checklist points yet. Click “Add Checklist Point”.</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
       </section>
     </main>
   );

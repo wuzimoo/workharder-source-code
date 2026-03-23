@@ -73,6 +73,10 @@ button.secondary {
   background: #334155;
 }
 
+button.danger {
+  background: #b91c1c;
+}
+
 button:disabled {
   opacity: 0.45;
   cursor: not-allowed;
@@ -132,6 +136,31 @@ td {
 .small-note {
   font-size: 13px;
   color: #4b5563;
+}
+
+.reflection-questions {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.reflection-question {
+  display: grid;
+  gap: 6px;
+}
+
+.reflection-question textarea,
+.full-width-input {
+  width: 100%;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 8px;
+  font: inherit;
+}
+
+.reflection-question textarea {
+  resize: vertical;
+  min-height: 84px;
 }
 
 .mono {

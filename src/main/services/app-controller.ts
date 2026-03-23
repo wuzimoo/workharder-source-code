@@ -1,7 +1,15 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { Notification, shell } from 'electron';
-import type { DashboardState, DailyReport, PomodoroState, WorkSession } from '../../shared/types';
+import type {
+  DailyReflection,
+  DashboardState,
+  DailyReport,
+  PomodoroState,
+  ReflectionChecklistItem,
+  ReflectionQuestion,
+  WorkSession
+} from '../../shared/types';
 import { getLocalDateString } from './date';
 import { getPermissionsStatus } from './permissions';
 import { PomodoroService } from './pomodoro-service';
@@ -10,6 +18,14 @@ import { SessionTracker } from './session-tracker';
 import type { Logger } from './logger';
 import type { AppPaths } from './paths';
 import type { DataStore } from './storage';
+
+const DEFAULT_QUESTION_PROMPTS = [
+  { id: 'focus', prompt: 'What helped me stay focused today?' },
+  { id: 'impact', prompt: 'What was my most valuable output today?' },
+  { id: 'waste', prompt: 'Where did I lose time and why?' },
+  { id: 'energy', prompt: 'When did my energy drop and what triggered it?' },
+  { id: 'tomorrow', prompt: 'What is the single most important thing for tomorrow?' }
+];
 
 export class AppController {
   private activeSession: WorkSession | null = null;
@@ -118,6 +134,18 @@ export class AppController {
     return this.reportService.generateDailyReport(date);
   }
 
+  async getDailyReflection(date: string): Promise<DailyReflection> {
+    const key = this.getReflectionKey(date);
+    const saved = await this.store.getSetting<DailyReflection>(key);
+    return this.normalizeReflection(date, saved);
+  }
+
+  async saveDailyReflection(reflection: DailyReflection): Promise<DailyReflection> {
+    const normalized = this.normalizeReflection(reflection.date, reflection);
+    await this.store.setSetting(this.getReflectionKey(reflection.date), normalized);
+    return normalized;
+  }
+
   async openTodayScreenshotsFolder(): Promise<{ ok: boolean; error?: string }> {
     const dateFolder = getLocalDateString();
     const targetPath = join(this.paths.screenshotsDir, dateFolder);
@@ -164,5 +192,33 @@ export class AppController {
     } catch (error) {
       this.logger.error('Desktop notification failed', error);
     }
+  }
+
+  private getReflectionKey(date: string): string {
+    return `daily_reflection:${date}`;
+  }
+
+  private normalizeReflection(date: string, source?: DailyReflection | null): DailyReflection {
+    const sourceQuestions = new Map((source?.questions ?? []).map((item) => [item.id, item]));
+
+    const questions: ReflectionQuestion[] = DEFAULT_QUESTION_PROMPTS.map((defaultQuestion) => ({
+      id: defaultQuestion.id,
+      prompt: defaultQuestion.prompt,
+      answer: sourceQuestions.get(defaultQuestion.id)?.answer ?? ''
+    }));
+
+    const checklist: ReflectionChecklistItem[] = (source?.checklist ?? [])
+      .filter((item) => typeof item?.id === 'string' && typeof item?.text === 'string')
+      .map((item) => ({
+        id: item.id,
+        text: item.text,
+        checked: Boolean(item.checked)
+      }));
+
+    return {
+      date,
+      questions,
+      checklist
+    };
   }
 }

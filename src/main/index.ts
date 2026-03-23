@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { app, BrowserWindow, ipcMain } from 'electron';
 import { IPC_CHANNELS } from '../shared/ipc';
+import type { DailyReflection } from '../shared/types';
 import { getLocalDateString } from './services/date';
 import { AppController } from './services/app-controller';
 import { Logger } from './services/logger';
@@ -54,6 +55,13 @@ function registerIpcHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.GET_DAILY_REPORT, async (_event, dateInput: string) => {
     const date = /^\d{4}-\d{2}-\d{2}$/.test(dateInput) ? dateInput : getLocalDateString();
     return getController().getDailyReport(date);
+  });
+  ipcMain.handle(IPC_CHANNELS.GET_DAILY_REFLECTION, async (_event, dateInput: string) => {
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(dateInput) ? dateInput : getLocalDateString();
+    return getController().getDailyReflection(date);
+  });
+  ipcMain.handle(IPC_CHANNELS.SAVE_DAILY_REFLECTION, async (_event, reflectionInput: DailyReflection) => {
+    return getController().saveDailyReflection(reflectionInput);
   });
   ipcMain.handle(IPC_CHANNELS.OPEN_TODAY_SCREENSHOTS, async () => getController().openTodayScreenshotsFolder());
   ipcMain.handle(IPC_CHANNELS.GET_POMODORO_STATE, async () => getController().getPomodoroState());

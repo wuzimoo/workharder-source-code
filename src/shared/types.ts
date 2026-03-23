@@ -81,6 +81,24 @@ export interface DailyReport {
   activityBlocks: ActivityBlock[];
 }
 
+export interface ReflectionQuestion {
+  id: string;
+  prompt: string;
+  answer: string;
+}
+
+export interface ReflectionChecklistItem {
+  id: string;
+  text: string;
+  checked: boolean;
+}
+
+export interface DailyReflection {
+  date: string;
+  questions: ReflectionQuestion[];
+  checklist: ReflectionChecklistItem[];
+}
+
 export interface TrackerAPI {
   getDashboardState: () => Promise<DashboardState>;
   startWorkday: () => Promise<DashboardState>;
@@ -88,6 +106,8 @@ export interface TrackerAPI {
   resumeRecoveredSession: () => Promise<DashboardState>;
   stopRecoveredSession: () => Promise<DashboardState>;
   getDailyReport: (date: string) => Promise<DailyReport>;
+  getDailyReflection: (date: string) => Promise<DailyReflection>;
+  saveDailyReflection: (reflection: DailyReflection) => Promise<DailyReflection>;
   openTodayScreenshotsFolder: () => Promise<{ ok: boolean; error?: string }>;
   getPomodoroState: () => Promise<PomodoroState>;
   pomodoroStart: () => Promise<PomodoroState>;
