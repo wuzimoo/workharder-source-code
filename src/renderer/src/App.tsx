@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type {
   DailyReflection,
   DailyReport,
@@ -32,6 +32,45 @@ const EMPTY_REFLECTION: DailyReflection = {
   questions: [],
   checklist: []
 };
+
+type ButtonTone = 'primary' | 'secondary' | 'danger' | 'ghost';
+
+interface ActionButtonProps {
+  children: ReactNode;
+  onClick: () => void;
+  disabled?: boolean;
+  tone?: ButtonTone;
+}
+
+interface SectionCardProps {
+  title: string;
+  subtitle?: string;
+  actions?: ReactNode;
+  children: ReactNode;
+}
+
+function ActionButton({ children, onClick, disabled = false, tone = 'primary' }: ActionButtonProps): JSX.Element {
+  return (
+    <button className={`btn btn-${tone}`} onClick={onClick} disabled={disabled}>
+      {children}
+    </button>
+  );
+}
+
+function SectionCard({ title, subtitle, actions, children }: SectionCardProps): JSX.Element {
+  return (
+    <section className="surface section-card">
+      <header className="section-header">
+        <div>
+          <h2>{title}</h2>
+          {subtitle && <p>{subtitle}</p>}
+        </div>
+        {actions && <div className="section-actions">{actions}</div>}
+      </header>
+      {children}
+    </section>
+  );
+}
 
 function getTodayLocalDate(): string {
   const now = new Date();
@@ -260,244 +299,313 @@ export function App(): JSX.Element {
     permissionWarnings.push('Accessibility permission is not granted. Active-window metadata may be limited.');
   }
 
+  const statusValue = dashboard?.isSessionActive ? 'Active' : 'Stopped';
+
   return (
-    <main className="app-shell">
-      <header className="app-header">
-        <h1>WorkHarder Local Tracker</h1>
-        <p>Local-only personal tracker. All data stays on this Mac.</p>
-      </header>
-
-      {error && <section className="notice error">{error}</section>}
-
-      {permissionWarnings.map((warning) => (
-        <section className="notice warning" key={warning}>
-          {warning}
-        </section>
-      ))}
-
-      {dashboard?.recoverySession && !dashboard.isSessionActive && (
-        <section className="panel recovery-panel">
-          <h2>Interrupted Session Found</h2>
-          <p>
-            Session started at {formatTime(dashboard.recoverySession.startedAt)} was not stopped before app close.
-          </p>
-          <div className="button-row">
-            <button onClick={handleResumeRecovered}>Resume Session</button>
-            <button onClick={handleStopRecovered} className="secondary">
-              Stop Previous Session
-            </button>
-          </div>
-        </section>
-      )}
-
-      <section className="panel">
-        <h2>1. Session Controls</h2>
-        <div className="button-row">
-          <button onClick={handleStartWorkday} disabled={Boolean(dashboard?.isSessionActive || dashboard?.recoverySession)}>
-            Start Workday
-          </button>
-          <button onClick={handleStopWorkday} disabled={!dashboard?.isSessionActive} className="secondary">
-            Stop Workday
-          </button>
-          <button onClick={handleOpenFolder} className="secondary">
-            Open Today Screenshots Folder
-          </button>
-        </div>
-        <dl className="kv-grid">
-          <dt>Status</dt>
-          <dd>{dashboard?.isSessionActive ? 'Active' : 'Stopped'}</dd>
-          <dt>Elapsed</dt>
-          <dd>{formatMs(dashboard?.elapsedMs ?? 0)}</dd>
-          <dt>Current Active Window</dt>
-          <dd>{currentWindowText}</dd>
-          <dt>Storage Backend</dt>
-          <dd>{dashboard?.storageBackend ?? '-'}</dd>
-          <dt>Local Data Path</dt>
-          <dd className="mono">{dashboard?.dataPath ?? '-'}</dd>
-        </dl>
-      </section>
-
-      <section className="panel">
-        <h2>2. Pomodoro</h2>
-        <dl className="kv-grid">
-          <dt>Mode</dt>
-          <dd>{modeLabel(pomodoro.mode)}</dd>
-          <dt>Remaining</dt>
-          <dd>{formatSeconds(pomodoro.remainingSeconds)}</dd>
-          <dt>Completed Work Cycles</dt>
-          <dd>{pomodoro.completedWorkCycles}</dd>
-        </dl>
-        <div className="button-row">
-          <button onClick={pomodoroStart} disabled={pomodoro.isRunning}>
-            Start
-          </button>
-          <button onClick={pomodoroPause} disabled={!pomodoro.isRunning} className="secondary">
-            Pause
-          </button>
-          <button onClick={pomodoroReset} className="secondary">
-            Reset
-          </button>
-        </div>
-      </section>
-
-      <section className="panel">
-        <h2>3. Daily Report</h2>
-        <label className="date-picker">
-          View date
-          <input type="date" value={selectedDate} onChange={(event) => setSelectedDate(event.target.value)} />
-        </label>
-        <dl className="kv-grid">
-          <dt>Total tracked time</dt>
-          <dd>{formatMs(report.totalTrackedMs)}</dd>
-          <dt>Active time</dt>
-          <dd>{formatMs(report.activeMs)}</dd>
-          <dt>Idle time</dt>
-          <dd>{formatMs(report.idleMs)}</dd>
-          <dt>Screenshot count</dt>
-          <dd>{report.screenshotCount}</dd>
-          <dt>Session windows</dt>
-          <dd>
-            {report.sessionWindows.length === 0
-              ? '-'
-              : report.sessionWindows
-                  .map((session) => `${formatTime(session.startedAt)} to ${formatTime(session.endedAt)}`)
-                  .join(', ')}
-          </dd>
-        </dl>
-
-        <div className="summary-grid">
+    <main className="app-root">
+      <div className="app-backdrop" aria-hidden="true" />
+      <div className="app-container">
+        <header className="surface topbar-card">
           <div>
-            <h3>Top Applications</h3>
-            <ul>
-              {report.topApplications.map((item) => (
-                <li key={`app-${item.name}`}>
-                  {item.name}: {formatMs(item.durationMs)}
-                </li>
-              ))}
-              {report.topApplications.length === 0 && <li>No application data</li>}
-            </ul>
+            <p className="eyebrow">Personal Workday Intelligence</p>
+            <h1>WorkHarder Local Tracker</h1>
+            <p className="subtext">Minimal, private, and local-only productivity dashboard on your Mac.</p>
           </div>
-          <div>
-            <h3>Top Browser Domains</h3>
-            <ul>
-              {report.topDomains.map((item) => (
-                <li key={`domain-${item.name}`}>
-                  {item.name}: {formatMs(item.durationMs)}
-                </li>
-              ))}
-              {report.topDomains.length === 0 && <li>No domain data</li>}
-            </ul>
+          <div className="status-chips">
+            <span className={`chip ${dashboard?.isSessionActive ? 'chip-success' : 'chip-muted'}`}>{statusValue}</span>
+            <span className="chip chip-muted">Storage: {dashboard?.storageBackend ?? '-'}</span>
           </div>
-        </div>
+        </header>
 
-        <h3>Activity Blocks</h3>
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Start</th>
-                <th>End</th>
-                <th>App / Domain</th>
-                <th>Duration</th>
-                <th>Window Title</th>
-              </tr>
-            </thead>
-            <tbody>
-              {report.activityBlocks.map((block) => (
-                <tr key={`${block.startTime}-${block.endTime}-${block.label}`}>
-                  <td>{formatTime(block.startTime)}</td>
-                  <td>{formatTime(block.endTime)}</td>
-                  <td>{block.label}</td>
-                  <td>{formatMs(block.durationMs)}</td>
-                  <td>{block.windowTitle || '-'}</td>
-                </tr>
-              ))}
-              {report.activityBlocks.length === 0 && (
-                <tr>
-                  <td colSpan={5}>No activity samples for this date.</td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+        {error && <section className="notice notice-error">{error}</section>}
 
-        <p className="small-note">
-          Browser URL/domain detection is best-effort on macOS and may be partial without permissions.
-        </p>
-      </section>
+        {permissionWarnings.map((warning) => (
+          <section className="notice notice-warning" key={warning}>
+            {warning}
+          </section>
+        ))}
 
-      <section className="panel">
-        <h2>4. Reflection Notes</h2>
-        <p className="small-note">Basic end-of-day prompts to rethink and reflect your productivity.</p>
-
-        <div className="reflection-questions">
-          {reflection.questions.map((question) => (
-            <label key={question.id} className="reflection-question">
-              <span>{question.prompt}</span>
-              <textarea
-                value={question.answer}
-                onChange={(event) => updateQuestionAnswer(question.id, event.target.value)}
-                rows={3}
-              />
-            </label>
-          ))}
-        </div>
-
-        <div className="button-row">
-          <button onClick={saveReflection}>Save Reflection</button>
-          <button onClick={addChecklistItem} className="secondary">
-            Add Checklist Point
-          </button>
-        </div>
-        {reflectionSavedAt && (
-          <p className="small-note">Saved at {new Date(reflectionSavedAt).toLocaleTimeString()}.</p>
+        {dashboard?.recoverySession && !dashboard.isSessionActive && (
+          <section className="surface recovery-card">
+            <div>
+              <h3>Interrupted Session Detected</h3>
+              <p>Session started at {formatTime(dashboard.recoverySession.startedAt)} was not closed properly.</p>
+            </div>
+            <div className="button-row">
+              <ActionButton onClick={handleResumeRecovered}>Resume Session</ActionButton>
+              <ActionButton onClick={handleStopRecovered} tone="secondary">
+                Stop Previous Session
+              </ActionButton>
+            </div>
+          </section>
         )}
 
-        <h3>Checklist Table</h3>
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Done</th>
-                <th>Point</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {reflection.checklist.map((item) => (
-                <tr key={item.id}>
-                  <td>
-                    <input
-                      type="checkbox"
-                      checked={item.checked}
-                      onChange={(event) => updateChecklistItem(item.id, { checked: event.target.checked })}
-                    />
-                  </td>
-                  <td>
-                    <input
-                      className="full-width-input"
-                      type="text"
-                      value={item.text}
-                      placeholder="Write your checklist point..."
-                      onChange={(event) => updateChecklistItem(item.id, { text: event.target.value })}
-                    />
-                  </td>
-                  <td>
-                    <button className="danger" onClick={() => removeChecklistItem(item.id)}>
-                      Delete
-                    </button>
-                  </td>
-                </tr>
-              ))}
-              {reflection.checklist.length === 0 && (
-                <tr>
-                  <td colSpan={3}>No checklist points yet. Click “Add Checklist Point”.</td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+        <section className="metrics-grid">
+          <div className="surface metric-card">
+            <p>Elapsed</p>
+            <strong>{formatMs(dashboard?.elapsedMs ?? 0)}</strong>
+          </div>
+          <div className="surface metric-card">
+            <p>Tracked (selected day)</p>
+            <strong>{formatMs(report.totalTrackedMs)}</strong>
+          </div>
+          <div className="surface metric-card">
+            <p>Active / Idle</p>
+            <strong>
+              {formatMs(report.activeMs)} / {formatMs(report.idleMs)}
+            </strong>
+          </div>
+          <div className="surface metric-card">
+            <p>Screenshots</p>
+            <strong>{report.screenshotCount}</strong>
+          </div>
+        </section>
+
+        <div className="split-layout">
+          <SectionCard
+            title="Session Controls"
+            subtitle="Start and stop tracking manually, and open the screenshots folder."
+            actions={
+              <div className="button-row compact">
+                <ActionButton
+                  onClick={handleStartWorkday}
+                  disabled={Boolean(dashboard?.isSessionActive || dashboard?.recoverySession)}
+                >
+                  Start Workday
+                </ActionButton>
+                <ActionButton onClick={handleStopWorkday} disabled={!dashboard?.isSessionActive} tone="secondary">
+                  Stop Workday
+                </ActionButton>
+              </div>
+            }
+          >
+            <div className="content-stack">
+              <dl className="kv-grid">
+                <dt>Status</dt>
+                <dd>{statusValue}</dd>
+                <dt>Current Active Window</dt>
+                <dd>{currentWindowText}</dd>
+                <dt>Local Data Path</dt>
+                <dd className="mono">{dashboard?.dataPath ?? '-'}</dd>
+              </dl>
+              <ActionButton onClick={handleOpenFolder} tone="ghost">
+                Open Today Screenshots Folder
+              </ActionButton>
+            </div>
+          </SectionCard>
+
+          <SectionCard
+            title="Pomodoro"
+            subtitle="Built-in focus timer with work and break cycles."
+            actions={
+              <div className="button-row compact">
+                <ActionButton onClick={pomodoroStart} disabled={pomodoro.isRunning}>
+                  Start
+                </ActionButton>
+                <ActionButton onClick={pomodoroPause} disabled={!pomodoro.isRunning} tone="secondary">
+                  Pause
+                </ActionButton>
+                <ActionButton onClick={pomodoroReset} tone="ghost">
+                  Reset
+                </ActionButton>
+              </div>
+            }
+          >
+            <dl className="kv-grid">
+              <dt>Mode</dt>
+              <dd>{modeLabel(pomodoro.mode)}</dd>
+              <dt>Remaining</dt>
+              <dd>{formatSeconds(pomodoro.remainingSeconds)}</dd>
+              <dt>Completed Work Cycles</dt>
+              <dd>{pomodoro.completedWorkCycles}</dd>
+            </dl>
+          </SectionCard>
         </div>
-      </section>
+
+        <SectionCard
+          title="Daily Report"
+          subtitle="Time analytics by app, domain, and activity blocks for the selected day."
+          actions={
+            <label className="field-inline">
+              <span>Date</span>
+              <input
+                className="input-field"
+                type="date"
+                value={selectedDate}
+                onChange={(event) => setSelectedDate(event.target.value)}
+              />
+            </label>
+          }
+        >
+          <div className="content-stack">
+            <dl className="kv-grid">
+              <dt>Total tracked time</dt>
+              <dd>{formatMs(report.totalTrackedMs)}</dd>
+              <dt>Active time</dt>
+              <dd>{formatMs(report.activeMs)}</dd>
+              <dt>Idle time</dt>
+              <dd>{formatMs(report.idleMs)}</dd>
+              <dt>Session windows</dt>
+              <dd>
+                {report.sessionWindows.length === 0
+                  ? '-'
+                  : report.sessionWindows
+                      .map((session) => `${formatTime(session.startedAt)} to ${formatTime(session.endedAt)}`)
+                      .join(', ')}
+              </dd>
+            </dl>
+
+            <div className="summary-grid">
+              <article className="surface inset-card">
+                <h3>Top Applications</h3>
+                <ul className="stack-list">
+                  {report.topApplications.map((item) => (
+                    <li key={`app-${item.name}`}>
+                      <span>{item.name}</span>
+                      <strong>{formatMs(item.durationMs)}</strong>
+                    </li>
+                  ))}
+                  {report.topApplications.length === 0 && <li className="empty-item">No application data</li>}
+                </ul>
+              </article>
+              <article className="surface inset-card">
+                <h3>Top Browser Domains</h3>
+                <ul className="stack-list">
+                  {report.topDomains.map((item) => (
+                    <li key={`domain-${item.name}`}>
+                      <span>{item.name}</span>
+                      <strong>{formatMs(item.durationMs)}</strong>
+                    </li>
+                  ))}
+                  {report.topDomains.length === 0 && <li className="empty-item">No domain data</li>}
+                </ul>
+              </article>
+            </div>
+
+            <div>
+              <h3>Activity Blocks</h3>
+              <div className="table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Start</th>
+                      <th>End</th>
+                      <th>App / Domain</th>
+                      <th>Duration</th>
+                      <th>Window Title</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {report.activityBlocks.map((block) => (
+                      <tr key={`${block.startTime}-${block.endTime}-${block.label}`}>
+                        <td>{formatTime(block.startTime)}</td>
+                        <td>{formatTime(block.endTime)}</td>
+                        <td>{block.label}</td>
+                        <td>{formatMs(block.durationMs)}</td>
+                        <td>{block.windowTitle || '-'}</td>
+                      </tr>
+                    ))}
+                    {report.activityBlocks.length === 0 && (
+                      <tr>
+                        <td colSpan={5} className="empty-row">
+                          No activity samples for this date.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <p className="small-note">
+              Browser URL/domain detection is best-effort on macOS and may be partial without permissions.
+            </p>
+          </div>
+        </SectionCard>
+
+        <SectionCard
+          title="Reflection Notes"
+          subtitle="A simple structure to rethink your day and capture patterns."
+          actions={
+            <div className="button-row compact">
+              <ActionButton onClick={saveReflection}>Save Reflection</ActionButton>
+              <ActionButton onClick={addChecklistItem} tone="secondary">
+                Add Checklist Point
+              </ActionButton>
+            </div>
+          }
+        >
+          <div className="content-stack">
+            <div className="reflection-questions">
+              {reflection.questions.map((question) => (
+                <label key={question.id} className="reflection-question">
+                  <span>{question.prompt}</span>
+                  <textarea
+                    className="textarea-field"
+                    value={question.answer}
+                    onChange={(event) => updateQuestionAnswer(question.id, event.target.value)}
+                    rows={3}
+                  />
+                </label>
+              ))}
+            </div>
+
+            {reflectionSavedAt && (
+              <p className="small-note">Saved at {new Date(reflectionSavedAt).toLocaleTimeString()}.</p>
+            )}
+
+            <div>
+              <h3>Checklist Table</h3>
+              <div className="table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Done</th>
+                      <th>Point</th>
+                      <th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {reflection.checklist.map((item) => (
+                      <tr key={item.id}>
+                        <td>
+                          <input
+                            className="checkbox-field"
+                            type="checkbox"
+                            checked={item.checked}
+                            onChange={(event) => updateChecklistItem(item.id, { checked: event.target.checked })}
+                          />
+                        </td>
+                        <td>
+                          <input
+                            className="input-field"
+                            type="text"
+                            value={item.text}
+                            placeholder="Write your checklist point..."
+                            onChange={(event) => updateChecklistItem(item.id, { text: event.target.value })}
+                          />
+                        </td>
+                        <td>
+                          <ActionButton tone="danger" onClick={() => removeChecklistItem(item.id)}>
+                            Delete
+                          </ActionButton>
+                        </td>
+                      </tr>
+                    ))}
+                    {reflection.checklist.length === 0 && (
+                      <tr>
+                        <td colSpan={3} className="empty-row">
+                          No checklist points yet. Click “Add Checklist Point”.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </SectionCard>
+      </div>
     </main>
   );
 }
